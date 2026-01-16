@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vue Uploader Demo</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    h1 {
+      color: #333;
+      border-bottom: 2px solid #1890ff;
+      padding-bottom: 10px;
+    }
+    .demo-section {
+      background: white;
+      padding: 20px;
+      margin: 20px 0;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    .demo-section h3 {
+      margin-top: 0;
+      color: #1890ff;
+    }
+    .uploader-wrapper {
+      position: relative;
+      display: inline-block;
+    }
+    .uploader-input {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .uploader-input:disabled {
+      cursor: not-allowed;
+    }
+    .btn {
+      padding: 10px 20px;
+      background: #1890ff;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .btn:hover {
+      background: #40a9ff;
+    }
+    .btn:disabled {
+      background: #d9d9d9;
+      cursor: not-allowed;
+    }
+    .btn-danger {
+      background: #ff4d4f;
+    }
+    .btn-danger:hover {
+      background: #ff7875;
+    }
+    .progress-bar {
+      width: 100%;
+      height: 20px;
+      background: #e8e8e8;
+      border-radius: 10px;
+      margin-top: 10px;
+      overflow: hidden;
+    }
+    .progress-bar-inner {
+      height: 100%;
+      background: linear-gradient(90deg, #1890ff, #52c41a);
+      transition: width 0.3s;
+      border-radius: 10px;
+    }
+    .file-info {
+      margin-top: 10px;
+      padding: 10px;
+      background: #f0f0f0;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    .status {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      margin-left: 10px;
+    }
+    .status-uploading {
+      background: #e6f7ff;
+      color: #1890ff;
+    }
+    .status-success {
+      background: #f6ffed;
+      color: #52c41a;
+    }
+    .status-error {
+      background: #fff2f0;
+      color: #ff4d4f;
+    }
+    .response {
+      margin-top: 10px;
+      padding: 10px;
+      background: #f6ffed;
+      border: 1px solid #b7eb8f;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 12px;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <h1>🚀 Vue Uploader Demo</h1>
+
+  <div id="app">
+    <!-- Demo 1: 基础上传 -->
+    <div class="demo-section">
+      <h3>1. 基础上传（自动上传）</h3>
+      <p>选择文件后自动开始上传</p>
+
+      <div class="uploader-wrapper">
+        <button class="btn" :disabled="demo1.uploading">
+          {{ demo1.uploading ? '上传中...' : '选择文件' }}
+        </button>
+        <input
+          type="file"
+          class="uploader-input"
+          :disabled="demo1.uploading"
+          @change="handleDemo1Change"
+        />
+      </div>
+
+      <div v-if="demo1.progress > 0" class="progress-bar">
+        <div class="progress-bar-inner" :style="{ width: demo1.progress + '%' }"></div>
+      </div>
+      <div v-if="demo1.progress > 0" class="file-info">
+        进度: {{ demo1.progress }}%
+        <span class="status" :class="demo1.statusClass">{{ demo1.statusText }}</span>
+      </div>
+      <div v-if="demo1.response" class="response">
+        响应: {{ JSON.stringify(demo1.response) }}
+      </div>
+    </div>
+
+    <!-- Demo 2: 手动上传 -->
+    <div class="demo-section">
+      <h3>2. 手动上传</h3>
+      <p>选择文件后需要手动点击上传按钮</p>
+
+      <div class="uploader-wrapper">
+        <button class="btn">选择文件</button>
+        <input
+          type="file"
+          class="uploader-input"
+          @change="handleDemo2Select"
+        />
+      </div>
+      <button
+        class="btn"
+        style="margin-left: 10px;"
+        :disabled="!demo2.file || demo2.uploading"
+        @click="handleDemo2Upload"
+      >
+        {{ demo2.uploading ? '上传中...' : '开始上传' }}
+      </button>
+
+      <div v-if="demo2.file" class="file-info">
+        已选择: {{ demo2.file.name }} ({{ formatSize(demo2.file.size) }})
+      </div>
+      <div v-if="demo2.progress > 0" class="progress-bar">
+        <div class="progress-bar-inner" :style="{ width: demo2.progress + '%' }"></div>
+      </div>
+      <div v-if="demo2.response" class="response">
+        响应: {{ JSON.stringify(demo2.response) }}
+      </div>
+    </div>
+
+    <!-- Demo 3: 多文件上传 -->
+    <div class="demo-section">
+      <h3>3. 多文件上传</h3>
+      <p>支持选择多个文件同时上传</p>
+
+      <div class="uploader-wrapper">
+        <button class="btn" :disabled="demo3.uploading">
+          {{ demo3.uploading ? '上传中...' : '选择多个文件' }}
+        </button>
+        <input
+          type="file"
+          class="uploader-input"
+          multiple
+          :disabled="demo3.uploading"
+          @change="handleDemo3Change"
+        />
+      </div>
+
+      <div v-if="demo3.files.length > 0" class="file-info">
+        已选择 {{ demo3.files.length }} 个文件:
+        <ul style="margin: 5px 0; padding-left: 20px;">
+          <li v-for="file in demo3.files" :key="file.name">
+            {{ file.name }} ({{ formatSize(file.size) }})
+          </li>
+        </ul>
+      </div>
+      <div v-if="demo3.progress > 0" class="progress-bar">
+        <div class="progress-bar-inner" :style="{ width: demo3.progress + '%' }"></div>
+      </div>
+      <div v-if="demo3.response" class="response">
+        响应: {{ JSON.stringify(demo3.response) }}
+      </div>
+    </div>
+
+    <!-- Demo 4: 仅上传图片 -->
+    <div class="demo-section">
+      <h3>4. 仅上传图片</h3>
+      <p>使用 accept 属性限制文件类型为图片</p>
+
+      <div class="uploader-wrapper">
+        <button class="btn" :disabled="demo4.uploading">
+          {{ demo4.uploading ? '上传中...' : '选择图片' }}
+        </button>
+        <input
+          type="file"
+          class="uploader-input"
+          accept="image/*"
+          :disabled="demo4.uploading"
+          @change="handleDemo4Change"
+        />
+      </div>
+
+      <div v-if="demo4.preview" style="margin-top: 10px;">
+        <img :src="demo4.preview" style="max-width: 200px; max-height: 200px; border-radius: 4px;" />
+      </div>
+      <div v-if="demo4.progress > 0" class="progress-bar">
+        <div class="progress-bar-inner" :style="{ width: demo4.progress + '%' }"></div>
+      </div>
+      <div v-if="demo4.response" class="response">
+        响应: {{ JSON.stringify(demo4.response) }}
+      </div>
+    </div>
+
+    <!-- Demo 5: 启用/禁用 -->
+    <div class="demo-section">
+      <h3>5. 启用/禁用上传</h3>
+      <p>可以动态控制上传功能的启用和禁用</p>
+
+      <div class="uploader-wrapper">
+        <button class="btn" :disabled="demo5.disabled">
+          {{ demo5.disabled ? '已禁用' : '选择文件' }}
+        </button>
+        <input
+          type="file"
+          class="uploader-input"
+          :disabled="demo5.disabled"
+          @change="handleDemo5Change"
+        />
+      </div>
+      <button
+        class="btn"
+        :class="{ 'btn-danger': !demo5.disabled }"
+        style="margin-left: 10px;"
+        @click="demo5.disabled = !demo5.disabled"
+      >
+        {{ demo5.disabled ? '启用' : '禁用' }}
+      </button>
+
+      <div v-if="demo5.response" class="response">
+        响应: {{ JSON.stringify(demo5.response) }}
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { createApp, ref, reactive } = Vue
+
+    createApp({
+      setup() {
+        // Demo 1: 基础上传
+        const demo1 = reactive({
+          uploading: false,
+          progress: 0,
+          response: null,
+          statusText: '',
+          statusClass: ''
+        })
+
+        const handleDemo1Change = async (e) => {
+          const file = e.target.files[0]
+          if (!file) return
+
+          demo1.uploading = true
+          demo1.progress = 0
+          demo1.response = null
+          demo1.statusText = '上传中'
+          demo1.statusClass = 'status-uploading'
+
+          try {
+            const response = await uploadFile(file, (progress) => {
+              demo1.progress = progress
+            })
+            demo1.response = response
+            demo1.statusText = '成功'
+            demo1.statusClass = 'status-success'
+          } catch (err) {
+            demo1.statusText = '失败'
+            demo1.statusClass = 'status-error'
+          } finally {
+            demo1.uploading = false
+            e.target.value = ''
+          }
+        }
+
+        // Demo 2: 手动上传
+        const demo2 = reactive({
+          file: null,
+          uploading: false,
+          progress: 0,
+          response: null
+        })
+
+        const handleDemo2Select = (e) => {
+          demo2.file = e.target.files[0] || null
+          demo2.progress = 0
+          demo2.response = null
+        }
+
+        const handleDemo2Upload = async () => {
+          if (!demo2.file) return
+
+          demo2.uploading = true
+          demo2.progress = 0
+
+          try {
+            const response = await uploadFile(demo2.file, (progress) => {
+              demo2.progress = progress
+            })
+            demo2.response = response
+          } finally {
+            demo2.uploading = false
+          }
+        }
+
+        // Demo 3: 多文件上传
+        const demo3 = reactive({
+          files: [],
+          uploading: false,
+          progress: 0,
+          response: null
+        })
+
+        const handleDemo3Change = async (e) => {
+          const files = Array.from(e.target.files)
+          if (files.length === 0) return
+
+          demo3.files = files
+          demo3.uploading = true
+          demo3.progress = 0
+          demo3.response = null
+
+          try {
+            const response = await uploadFiles(files, (progress) => {
+              demo3.progress = progress
+            })
+            demo3.response = response
+          } finally {
+            demo3.uploading = false
+            e.target.value = ''
+          }
+        }
+
+        // Demo 4: 仅上传图片
+        const demo4 = reactive({
+          uploading: false,
+          progress: 0,
+          response: null,
+          preview: null
+        })
+
+        const handleDemo4Change = async (e) => {
+          const file = e.target.files[0]
+          if (!file) return
+
+          // 预览图片
+          demo4.preview = URL.createObjectURL(file)
+
+          demo4.uploading = true
+          demo4.progress = 0
+          demo4.response = null
+
+          try {
+            const response = await uploadFile(file, (progress) => {
+              demo4.progress = progress
+            })
+            demo4.response = response
+          } finally {
+            demo4.uploading = false
+            e.target.value = ''
+          }
+        }
+
+        // Demo 5: 启用/禁用
+        const demo5 = reactive({
+          disabled: false,
+          response: null
+        })
+
+        const handleDemo5Change = async (e) => {
+          const file = e.target.files[0]
+          if (!file) return
+
+          try {
+            const response = await uploadFile(file)
+            demo5.response = response
+          } finally {
+            e.target.value = ''
+          }
+        }
+
+        // 工具函数
+        const formatSize = (bytes) => {
+          if (bytes < 1024) return bytes + ' B'
+          if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB'
+          return (bytes / (1024 * 1024)).toFixed(2) + ' MB'
+        }
+
+        // 模拟上传函数
+        const uploadFile = (file, onProgress) => {
+          return new Promise((resolve, reject) => {
+            const formData = new FormData()
+            formData.append('file', file)
+
+            const xhr = new XMLHttpRequest()
+
+            xhr.upload.addEventListener('progress', (e) => {
+              if (e.lengthComputable && onProgress) {
+                const percent = Math.round((e.loaded / e.total) * 100)
+                onProgress(percent)
+              }
+            })
+
+            xhr.addEventListener('load', () => {
+              if (xhr.status >= 200 && xhr.status < 300) {
+                try {
+                  resolve(JSON.parse(xhr.responseText))
+                } catch {
+                  resolve(xhr.responseText)
+                }
+              } else {
+                reject(new Error('Upload failed'))
+              }
+            })
+
+            xhr.addEventListener('error', () => reject(new Error('Network error')))
+            xhr.open('POST', '/')
+            xhr.send(formData)
+          })
+        }
+
+        const uploadFiles = (files, onProgress) => {
+          return new Promise((resolve, reject) => {
+            const formData = new FormData()
+            files.forEach((file, i) => formData.append(`file[${i}]`, file))
+
+            const xhr = new XMLHttpRequest()
+
+            xhr.upload.addEventListener('progress', (e) => {
+              if (e.lengthComputable && onProgress) {
+                const percent = Math.round((e.loaded / e.total) * 100)
+                onProgress(percent)
+              }
+            })
+
+            xhr.addEventListener('load', () => {
+              if (xhr.status >= 200 && xhr.status < 300) {
+                try {
+                  resolve(JSON.parse(xhr.responseText))
+                } catch {
+                  resolve(xhr.responseText)
+                }
+              } else {
+                reject(new Error('Upload failed'))
+              }
+            })
+
+            xhr.addEventListener('error', () => reject(new Error('Network error')))
+            xhr.open('POST', '/')
+            xhr.send(formData)
+          })
+        }
+
+        return {
+          demo1, handleDemo1Change,
+          demo2, handleDemo2Select, handleDemo2Upload,
+          demo3, handleDemo3Change,
+          demo4, handleDemo4Change,
+          demo5, handleDemo5Change,
+          formatSize
+        }
+      }
+    }).mount('#app')
+  </script>
+</body>
+</html>

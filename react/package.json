@@ -1,0 +1,32 @@
+{
+  "name": "arale-upload-react",
+  "version": "1.0.0",
+  "description": "React version of arale-upload - HTML5 and iframe file uploader",
+  "main": "index.js",
+  "module": "index.js",
+  "types": "types.d.ts",
+  "files": [
+    "index.js",
+    "Uploader.jsx",
+    "useUploader.js",
+    "types.d.ts"
+  ],
+  "keywords": [
+    "react",
+    "upload",
+    "uploader",
+    "file-upload",
+    "html5-upload",
+    "iframe-upload",
+    "hooks"
+  ],
+  "author": "arale-upload contributors",
+  "license": "MIT",
+  "peerDependencies": {
+    "react": ">=16.8.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aralejs/upload"
+  }
+}

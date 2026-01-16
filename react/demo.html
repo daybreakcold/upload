@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>React Uploader Demo</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    h1 {
+      color: #333;
+      border-bottom: 2px solid #1890ff;
+      padding-bottom: 10px;
+    }
+    .demo-section {
+      background: white;
+      padding: 20px;
+      margin: 20px 0;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    .demo-section h3 {
+      margin-top: 0;
+      color: #1890ff;
+    }
+    .uploader-wrapper {
+      position: relative;
+      display: inline-block;
+    }
+    .uploader-input {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .uploader-input:disabled {
+      cursor: not-allowed;
+    }
+    .btn {
+      padding: 10px 20px;
+      background: #1890ff;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .btn:hover:not(:disabled) {
+      background: #40a9ff;
+    }
+    .btn:disabled {
+      background: #d9d9d9;
+      cursor: not-allowed;
+    }
+    .btn-danger {
+      background: #ff4d4f;
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: #ff7875;
+    }
+    .progress-bar {
+      width: 100%;
+      height: 20px;
+      background: #e8e8e8;
+      border-radius: 10px;
+      margin-top: 10px;
+      overflow: hidden;
+    }
+    .progress-bar-inner {
+      height: 100%;
+      background: linear-gradient(90deg, #1890ff, #52c41a);
+      transition: width 0.3s;
+      border-radius: 10px;
+    }
+    .file-info {
+      margin-top: 10px;
+      padding: 10px;
+      background: #f0f0f0;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    .status {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      margin-left: 10px;
+    }
+    .status-uploading {
+      background: #e6f7ff;
+      color: #1890ff;
+    }
+    .status-success {
+      background: #f6ffed;
+      color: #52c41a;
+    }
+    .status-error {
+      background: #fff2f0;
+      color: #ff4d4f;
+    }
+    .response {
+      margin-top: 10px;
+      padding: 10px;
+      background: #f6ffed;
+      border: 1px solid #b7eb8f;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 12px;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <h1>⚛️ React Uploader Demo</h1>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef, useCallback } = React
+
+    // 工具函数
+    const formatSize = (bytes) => {
+      if (!bytes) return '0 B'
+      if (bytes < 1024) return bytes + ' B'
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB'
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB'
+    }
+
+    // 上传函数
+    const uploadFile = (file, onProgress) => {
+      return new Promise((resolve, reject) => {
+        const formData = new FormData()
+        formData.append('file', file)
+
+        const xhr = new XMLHttpRequest()
+
+        xhr.upload.addEventListener('progress', (e) => {
+          if (e.lengthComputable && onProgress) {
+            const percent = Math.round((e.loaded / e.total) * 100)
+            onProgress(percent)
+          }
+        })
+
+        xhr.addEventListener('load', () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              resolve(JSON.parse(xhr.responseText))
+            } catch {
+              resolve(xhr.responseText)
+            }
+          } else {
+            reject(new Error('Upload failed'))
+          }
+        })
+
+        xhr.addEventListener('error', () => reject(new Error('Network error')))
+        xhr.open('POST', '/')
+        xhr.send(formData)
+      })
+    }
+
+    const uploadFiles = (files, onProgress) => {
+      return new Promise((resolve, reject) => {
+        const formData = new FormData()
+        files.forEach((file, i) => formData.append(`file[${i}]`, file))
+
+        const xhr = new XMLHttpRequest()
+
+        xhr.upload.addEventListener('progress', (e) => {
+          if (e.lengthComputable && onProgress) {
+            const percent = Math.round((e.loaded / e.total) * 100)
+            onProgress(percent)
+          }
+        })
+
+        xhr.addEventListener('load', () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              resolve(JSON.parse(xhr.responseText))
+            } catch {
+              resolve(xhr.responseText)
+            }
+          } else {
+            reject(new Error('Upload failed'))
+          }
+        })
+
+        xhr.addEventListener('error', () => reject(new Error('Network error')))
+        xhr.open('POST', '/')
+        xhr.send(formData)
+      })
+    }
+
+    // Demo 1: 基础上传组件
+    function Demo1() {
+      const [uploading, setUploading] = useState(false)
+      const [progress, setProgress] = useState(0)
+      const [response, setResponse] = useState(null)
+      const [status, setStatus] = useState({ text: '', className: '' })
+      const inputRef = useRef(null)
+
+      const handleChange = async (e) => {
+        const file = e.target.files[0]
+        if (!file) return
+
+        setUploading(true)
+        setProgress(0)
+        setResponse(null)
+        setStatus({ text: '上传中', className: 'status-uploading' })
+
+        try {
+          const res = await uploadFile(file, setProgress)
+          setResponse(res)
+          setStatus({ text: '成功', className: 'status-success' })
+        } catch (err) {
+          setStatus({ text: '失败', className: 'status-error' })
+        } finally {
+          setUploading(false)
+          if (inputRef.current) inputRef.current.value = ''
+        }
+      }
+
+      return (
+        <div className="demo-section">
+          <h3>1. 基础上传（自动上传）</h3>
+          <p>选择文件后自动开始上传</p>
+
+          <div className="uploader-wrapper">
+            <button className="btn" disabled={uploading}>
+              {uploading ? '上传中...' : '选择文件'}
+            </button>
+            <input
+              ref={inputRef}
+              type="file"
+              className="uploader-input"
+              disabled={uploading}
+              onChange={handleChange}
+            />
+          </div>
+
+          {progress > 0 && (
+            <div className="progress-bar">
+              <div className="progress-bar-inner" style={{ width: `${progress}%` }} />
+            </div>
+          )}
+          {progress > 0 && (
+            <div className="file-info">
+              进度: {progress}%
+              <span className={`status ${status.className}`}>{status.text}</span>
+            </div>
+          )}
+          {response && (
+            <div className="response">响应: {JSON.stringify(response)}</div>
+          )}
+        </div>
+      )
+    }
+
+    // Demo 2: 手动上传组件
+    function Demo2() {
+      const [file, setFile] = useState(null)
+      const [uploading, setUploading] = useState(false)
+      const [progress, setProgress] = useState(0)
+      const [response, setResponse] = useState(null)
+
+      const handleSelect = (e) => {
+        setFile(e.target.files[0] || null)
+        setProgress(0)
+        setResponse(null)
+      }
+
+      const handleUpload = async () => {
+        if (!file) return
+
+        setUploading(true)
+        setProgress(0)
+
+        try {
+          const res = await uploadFile(file, setProgress)
+          setResponse(res)
+        } finally {
+          setUploading(false)
+        }
+      }
+
+      return (
+        <div className="demo-section">
+          <h3>2. 手动上传</h3>
+          <p>选择文件后需要手动点击上传按钮</p>
+
+          <div className="uploader-wrapper">
+            <button className="btn">选择文件</button>
+            <input
+              type="file"
+              className="uploader-input"
+              onChange={handleSelect}
+            />
+          </div>
+          <button
+            className="btn"
+            style={{ marginLeft: 10 }}
+            disabled={!file || uploading}
+            onClick={handleUpload}
+          >
+            {uploading ? '上传中...' : '开始上传'}
+          </button>
+
+          {file && (
+            <div className="file-info">
+              已选择: {file.name} ({formatSize(file.size)})
+            </div>
+          )}
+          {progress > 0 && (
+            <div className="progress-bar">
+              <div className="progress-bar-inner" style={{ width: `${progress}%` }} />
+            </div>
+          )}
+          {response && (
+            <div className="response">响应: {JSON.stringify(response)}</div>
+          )}
+        </div>
+      )
+    }
+
+    // Demo 3: 多文件上传组件
+    function Demo3() {
+      const [files, setFiles] = useState([])
+      const [uploading, setUploading] = useState(false)
+      const [progress, setProgress] = useState(0)
+      const [response, setResponse] = useState(null)
+      const inputRef = useRef(null)
+
+      const handleChange = async (e) => {
+        const selectedFiles = Array.from(e.target.files)
+        if (selectedFiles.length === 0) return
+
+        setFiles(selectedFiles)
+        setUploading(true)
+        setProgress(0)
+        setResponse(null)
+
+        try {
+          const res = await uploadFiles(selectedFiles, setProgress)
+          setResponse(res)
+        } finally {
+          setUploading(false)
+          if (inputRef.current) inputRef.current.value = ''
+        }
+      }
+
+      return (
+        <div className="demo-section">
+          <h3>3. 多文件上传</h3>
+          <p>支持选择多个文件同时上传</p>
+
+          <div className="uploader-wrapper">
+            <button className="btn" disabled={uploading}>
+              {uploading ? '上传中...' : '选择多个文件'}
+            </button>
+            <input
+              ref={inputRef}
+              type="file"
+              className="uploader-input"
+              multiple
+              disabled={uploading}
+              onChange={handleChange}
+            />
+          </div>
+
+          {files.length > 0 && (
+            <div className="file-info">
+              已选择 {files.length} 个文件:
+              <ul style={{ margin: '5px 0', paddingLeft: 20 }}>
+                {files.map((file, i) => (
+                  <li key={i}>{file.name} ({formatSize(file.size)})</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {progress > 0 && (
+            <div className="progress-bar">
+              <div className="progress-bar-inner" style={{ width: `${progress}%` }} />
+            </div>
+          )}
+          {response && (
+            <div className="response">响应: {JSON.stringify(response)}</div>
+          )}
+        </div>
+      )
+    }
+
+    // Demo 4: 仅上传图片组件
+    function Demo4() {
+      const [uploading, setUploading] = useState(false)
+      const [progress, setProgress] = useState(0)
+      const [response, setResponse] = useState(null)
+      const [preview, setPreview] = useState(null)
+      const inputRef = useRef(null)
+
+      const handleChange = async (e) => {
+        const file = e.target.files[0]
+        if (!file) return
+
+        // 预览图片
+        setPreview(URL.createObjectURL(file))
+
+        setUploading(true)
+        setProgress(0)
+        setResponse(null)
+
+        try {
+          const res = await uploadFile(file, setProgress)
+          setResponse(res)
+        } finally {
+          setUploading(false)
+          if (inputRef.current) inputRef.current.value = ''
+        }
+      }
+
+      return (
+        <div className="demo-section">
+          <h3>4. 仅上传图片</h3>
+          <p>使用 accept 属性限制文件类型为图片</p>
+
+          <div className="uploader-wrapper">
+            <button className="btn" disabled={uploading}>
+              {uploading ? '上传中...' : '选择图片'}
+            </button>
+            <input
+              ref={inputRef}
+              type="file"
+              className="uploader-input"
+              accept="image/*"
+              disabled={uploading}
+              onChange={handleChange}
+            />
+          </div>
+
+          {preview && (
+            <div style={{ marginTop: 10 }}>
+              <img
+                src={preview}
+                alt="Preview"
+                style={{ maxWidth: 200, maxHeight: 200, borderRadius: 4 }}
+              />
+            </div>
+          )}
+          {progress > 0 && (
+            <div className="progress-bar">
+              <div className="progress-bar-inner" style={{ width: `${progress}%` }} />
+            </div>
+          )}
+          {response && (
+            <div className="response">响应: {JSON.stringify(response)}</div>
+          )}
+        </div>
+      )
+    }
+
+    // Demo 5: 启用/禁用组件
+    function Demo5() {
+      const [disabled, setDisabled] = useState(false)
+      const [response, setResponse] = useState(null)
+      const inputRef = useRef(null)
+
+      const handleChange = async (e) => {
+        const file = e.target.files[0]
+        if (!file) return
+
+        try {
+          const res = await uploadFile(file)
+          setResponse(res)
+        } finally {
+          if (inputRef.current) inputRef.current.value = ''
+        }
+      }
+
+      return (
+        <div className="demo-section">
+          <h3>5. 启用/禁用上传</h3>
+          <p>可以动态控制上传功能的启用和禁用</p>
+
+          <div className="uploader-wrapper">
+            <button className="btn" disabled={disabled}>
+              {disabled ? '已禁用' : '选择文件'}
+            </button>
+            <input
+              ref={inputRef}
+              type="file"
+              className="uploader-input"
+              disabled={disabled}
+              onChange={handleChange}
+            />
+          </div>
+          <button
+            className={`btn ${disabled ? '' : 'btn-danger'}`}
+            style={{ marginLeft: 10 }}
+            onClick={() => setDisabled(!disabled)}
+          >
+            {disabled ? '启用' : '禁用'}
+          </button>
+
+          {response && (
+            <div className="response">响应: {JSON.stringify(response)}</div>
+          )}
+        </div>
+      )
+    }
+
+    // useUploader Hook 示例
+    function useUploader(options = {}) {
+      const [files, setFiles] = useState([])
+      const [uploading, setUploading] = useState(false)
+      const [progress, setProgress] = useState(0)
+      const [error, setError] = useState(null)
+      const [response, setResponse] = useState(null)
+      const xhrRef = useRef(null)
+
+      const upload = useCallback(async (filesToUpload = files) => {
+        if (uploading || filesToUpload.length === 0) return null
+
+        setUploading(true)
+        setProgress(0)
+        setError(null)
+
+        const formData = new FormData()
+        filesToUpload.forEach((file, i) => {
+          formData.append(options.multiple ? `file[${i}]` : 'file', file)
+        })
+
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest()
+          xhrRef.current = xhr
+
+          xhr.upload.addEventListener('progress', (e) => {
+            if (e.lengthComputable) {
+              setProgress(Math.round((e.loaded / e.total) * 100))
+            }
+          })
+
+          xhr.addEventListener('load', () => {
+            setUploading(false)
+            if (xhr.status >= 200 && xhr.status < 300) {
+              let res = xhr.responseText
+              try { res = JSON.parse(res) } catch {}
+              setResponse(res)
+              resolve(res)
+            } else {
+              const err = new Error('Upload failed')
+              setError(err)
+              reject(err)
+            }
+          })
+
+          xhr.addEventListener('error', () => {
+            setUploading(false)
+            const err = new Error('Network error')
+            setError(err)
+            reject(err)
+          })
+
+          xhr.open('POST', options.action || '/')
+          xhr.send(formData)
+        })
+      }, [files, uploading, options])
+
+      const selectFiles = useCallback((selectedFiles) => {
+        setFiles(Array.from(selectedFiles))
+        setError(null)
+        setResponse(null)
+      }, [])
+
+      const abort = useCallback(() => {
+        if (xhrRef.current) {
+          xhrRef.current.abort()
+        }
+        setUploading(false)
+      }, [])
+
+      return { files, uploading, progress, error, response, upload, selectFiles, abort }
+    }
+
+    // Demo 6: useUploader Hook 示例
+    function Demo6() {
+      const uploader = useUploader({ action: '/' })
+      const inputRef = useRef(null)
+
+      const handleChange = (e) => {
+        uploader.selectFiles(e.target.files)
+      }
+
+      const handleUpload = async () => {
+        await uploader.upload()
+        if (inputRef.current) inputRef.current.value = ''
+      }
+
+      return (
+        <div className="demo-section">
+          <h3>6. useUploader Hook 示例</h3>
+          <p>使用 React Hook 方式管理上传状态</p>
+
+          <div className="uploader-wrapper">
+            <button className="btn">选择文件</button>
+            <input
+              ref={inputRef}
+              type="file"
+              className="uploader-input"
+              onChange={handleChange}
+            />
+          </div>
+          <button
+            className="btn"
+            style={{ marginLeft: 10 }}
+            disabled={uploader.files.length === 0 || uploader.uploading}
+            onClick={handleUpload}
+          >
+            {uploader.uploading ? '上传中...' : '开始上传'}
+          </button>
+          {uploader.uploading && (
+            <button
+              className="btn btn-danger"
+              style={{ marginLeft: 10 }}
+              onClick={uploader.abort}
+            >
+              取消
+            </button>
+          )}
+
+          {uploader.files.length > 0 && (
+            <div className="file-info">
+              已选择: {uploader.files.map(f => f.name).join(', ')}
+            </div>
+          )}
+          {uploader.progress > 0 && (
+            <div className="progress-bar">
+              <div className="progress-bar-inner" style={{ width: `${uploader.progress}%` }} />
+            </div>
+          )}
+          {uploader.error && (
+            <div className="file-info" style={{ background: '#fff2f0' }}>
+              错误: {uploader.error.message}
+            </div>
+          )}
+          {uploader.response && (
+            <div className="response">响应: {JSON.stringify(uploader.response)}</div>
+          )}
+        </div>
+      )
+    }
+
+    // 主应用
+    function App() {
+      return (
+        <div>
+          <Demo1 />
+          <Demo2 />
+          <Demo3 />
+          <Demo4 />
+          <Demo5 />
+          <Demo6 />
+        </div>
+      )
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />)
+  </script>
+</body>
+</html>
